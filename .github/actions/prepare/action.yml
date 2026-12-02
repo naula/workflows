@@ -39,16 +39,6 @@ runs:
         cmake --build "$RUNNER_TEMP/naula-build" --config Release -j "$(getconf _NPROCESSORS_ONLN)"
         echo "$RUNNER_TEMP/naula-build/bin" >> "$GITHUB_PATH"
 
-    # naula asks git's credential helper for a host's token, and checkout leaves none there.
-    - name: Give naula the job token
-      shell: bash
-      env:
-        TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        git config --global credential.helper store
-        printf 'protocol=https\nhost=github.com\nusername=x-access-token\npassword=%s\n\n' "$TOKEN" | git credential approve
-
     - name: Check the change
       shell: bash
       env:
