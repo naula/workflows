@@ -7,7 +7,7 @@ on:
         description: 'The naula commit the prepare job builds and runs'
         required: false
         type: string
-        default: '034bfad1d4700ebe3a13e035da621ceb31f1d2c5'
+        default: '0020b49e08dfadb006165960702938f0163ed9e5'
       toolchains:
         description: 'Space separated toolchain list that replaces detection entirely; the literal none means explicitly nothing'
         required: false
