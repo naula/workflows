@@ -1,0 +1,13 @@
+# This repository's own CI, not a reusable workflow: every other file here is called by other repositories.
+name: "Self: tests"
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    with:
+      toolchains: none

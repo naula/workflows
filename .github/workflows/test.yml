@@ -1,0 +1,265 @@
+name: Test
+
+on:
+  workflow_call:
+    inputs:
+      naula_ref:
+        description: 'The naula commit the prepare job builds and runs'
+        required: false
+        type: string
+        default: 'b8d399b15a51ddc1bedbbf895573a60d37a6f066'
+      toolchains:
+        description: 'Space separated toolchain list that replaces detection entirely; the literal none means explicitly nothing'
+        required: false
+        type: string
+        default: ''
+      runners:
+        description: 'JSON array of the runner labels the job fans out over'
+        required: false
+        type: string
+        default: '["ubuntu-latest"]'
+      timeout_minutes:
+        description: 'Job timeout; raise it for a genuinely slow suite'
+        required: false
+        type: number
+        default: 60
+      submodules:
+        description: 'Passed to actions/checkout; recursive, true or false'
+        required: false
+        type: string
+        default: 'recursive'
+      ref:
+        description: 'Ref to test; empty tests the ref the run was started from'
+        required: false
+        type: string
+        default: ''
+      node_version:
+        required: false
+        type: string
+        default: '24'
+      node_install:
+        description: 'Install command; empty runs npm ci where a package-lock.json is committed, else npm install'
+        required: false
+        type: string
+        default: ''
+      node_build:
+        description: 'Empty skips the node build'
+        required: false
+        type: string
+        default: 'npm run build'
+      node_test:
+        required: false
+        type: string
+        default: 'npx vitest run'
+      java_version:
+        required: false
+        type: string
+        default: '17'
+      jdk_distribution:
+        description: 'none leaves the runner default JDK; liberica-full installs BellSoft Liberica Full'
+        required: false
+        type: string
+        default: 'temurin'
+      liberica_full_release:
+        required: false
+        type: string
+        default: '8u372+7'
+      validate_wrapper:
+        description: 'Check every committed gradle-wrapper.jar against Gradle published checksums before any gradle command runs; false skips it'
+        required: false
+        type: boolean
+        default: true
+      gradle_root:
+        description: 'Directory the gradle build is rooted at; empty detects it at the repository root or java/'
+        required: false
+        type: string
+        default: ''
+      gradle_pretest:
+        description: 'Gradle task run before the tests, for fixtures the tests need installed'
+        required: false
+        type: string
+        default: ''
+      gradle_test:
+        description: 'Gradle task the test step runs; empty skips it while still setting up a JDK'
+        required: false
+        type: string
+        default: 'test'
+      gradle_args:
+        description: 'Appended to every gradle invocation, for example --no-daemon'
+        required: false
+        type: string
+        default: ''
+      maven_test:
+        description: 'Maven goal the test step runs; empty skips it while still setting up a JDK'
+        required: false
+        type: string
+        default: 'test'
+      python_version:
+        required: false
+        type: string
+        default: '3.x'
+      python_test:
+        required: false
+        type: string
+        default: '-m unittest discover -s . -t . -v'
+      cmake_version:
+        description: 'CMake release to install and put first on the PATH; empty uses whatever the runner image ships'
+        required: false
+        type: string
+        default: ''
+      cmake_configure:
+        description: 'Empty skips the configure step, for a repository whose own build drives cmake'
+        required: false
+        type: string
+        default: '-B build'
+      cmake_build:
+        description: 'Empty skips the cmake build step'
+        required: false
+        type: string
+        default: '--build build'
+      cmake_test:
+        description: 'Empty skips ctest; set it empty only for a project that registers none'
+        required: false
+        type: string
+        default: 'ctest --test-dir build --output-on-failure'
+      cargo_pretest:
+        description: 'Cargo command run before the tests, without the leading cargo, for example run -p native to build the native siblings; empty skips it'
+        required: false
+        type: string
+        default: ''
+      cargo_test:
+        description: 'Cargo command the test step runs, without the leading cargo; empty skips it while still setting up the toolchain'
+        required: false
+        type: string
+        default: 'test'
+      cargo_args:
+        description: 'Appended to every cargo invocation, for example --locked; it lands after the command, so a pretest that passes its program arguments after -- receives these too'
+        required: false
+        type: string
+        default: ''
+      make_test:
+        required: false
+        type: string
+        default: 'test'
+      post_test:
+        description: 'Command run after every toolchain has passed; skipped when a test failed, and empty runs nothing'
+        required: false
+        type: string
+        default: ''
+      extra_repository:
+        description: 'A sibling checkout the tests compile against, as owner/name'
+        required: false
+        type: string
+        default: ''
+      extra_path:
+        required: false
+        type: string
+        default: ''
+      extra_ref:
+        required: false
+        type: string
+        default: ''
+      extra_repositories:
+        description: >-
+          Further sibling checkouts, one per line as `owner/name path` with an optional third
+          field naming the ref, a branch, a tag or a full commit SHA. For a repository whose tests
+          read more than one sibling; extra_repository stays the form for one.
+        required: false
+        type: string
+        default: ''
+      line_endings:
+        description: >-
+          Fail when a tracked file is committed with CRLF. Off by default because fourteen
+          repositories in this ecosystem carry CRLF blobs today and renormalising them is separate
+          work; a repository pinning `* -text` should set it true, since that pin is exactly what
+          removes git's own rescue.
+        required: false
+        type: boolean
+        default: false
+      line_endings_exempt:
+        description: 'Space or comma separated paths that may hold CRLF, such as *.bat'
+        required: false
+        type: string
+        default: ''
+      apt_packages:
+        description: 'Space-separated apt packages installed before the toolchain steps, for a build needing system headers a runner image ships without. Runs on Linux runners only, so a macOS or Windows runner in the same matrix needs nothing set.'
+        required: false
+        type: string
+        default: ''
+      token_broker:
+        description: >-
+          URL of a service that exchanges this job's GitHub OIDC token for a build credential, for a
+          repository whose dependencies live somewhere the job token cannot reach. Empty disables it,
+          which is what every caller that does not need one leaves it as. The caller must grant
+          `permissions: id-token: write`, or the job has no OIDC token to exchange.
+        required: false
+        type: string
+        default: ''
+      token_broker_audience:
+        description: 'Audience the OIDC token is minted for; required when token_broker is set, since a broker that accepts any audience accepts a token minted for something else'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      envPAT:
+        description: 'Passed to the test job; falls back to the job token there'
+        required: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.ref }}
+      - uses: naula/workflows/.github/actions/prepare@main
+        with:
+          naula_ref: ${{ inputs.naula_ref }}
+          previous: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  test:
+    needs: prepare
+    uses: intisy/workflows/.github/workflows/test.yml@main
+    with:
+      toolchains: ${{ inputs.toolchains }}
+      runners: ${{ inputs.runners }}
+      timeout_minutes: ${{ inputs.timeout_minutes }}
+      submodules: ${{ inputs.submodules }}
+      ref: ${{ inputs.ref }}
+      node_version: ${{ inputs.node_version }}
+      node_install: ${{ inputs.node_install }}
+      node_build: ${{ inputs.node_build }}
+      node_test: ${{ inputs.node_test }}
+      java_version: ${{ inputs.java_version }}
+      jdk_distribution: ${{ inputs.jdk_distribution }}
+      liberica_full_release: ${{ inputs.liberica_full_release }}
+      validate_wrapper: ${{ inputs.validate_wrapper }}
+      gradle_root: ${{ inputs.gradle_root }}
+      gradle_pretest: ${{ inputs.gradle_pretest }}
+      gradle_test: ${{ inputs.gradle_test }}
+      gradle_args: ${{ inputs.gradle_args }}
+      maven_test: ${{ inputs.maven_test }}
+      python_version: ${{ inputs.python_version }}
+      python_test: ${{ inputs.python_test }}
+      cmake_version: ${{ inputs.cmake_version }}
+      cmake_configure: ${{ inputs.cmake_configure }}
+      cmake_build: ${{ inputs.cmake_build }}
+      cmake_test: ${{ inputs.cmake_test }}
+      cargo_pretest: ${{ inputs.cargo_pretest }}
+      cargo_test: ${{ inputs.cargo_test }}
+      cargo_args: ${{ inputs.cargo_args }}
+      make_test: ${{ inputs.make_test }}
+      post_test: ${{ inputs.post_test }}
+      extra_repository: ${{ inputs.extra_repository }}
+      extra_path: ${{ inputs.extra_path }}
+      extra_ref: ${{ inputs.extra_ref }}
+      extra_repositories: ${{ inputs.extra_repositories }}
+      line_endings: ${{ inputs.line_endings }}
+      line_endings_exempt: ${{ inputs.line_endings_exempt }}
+      apt_packages: ${{ inputs.apt_packages }}
+      token_broker: ${{ inputs.token_broker }}
+      token_broker_audience: ${{ inputs.token_broker_audience }}
+      siblings_artifact: siblings
+    secrets:
+      envPAT: ${{ secrets.envPAT }}
