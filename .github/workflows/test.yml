@@ -4,10 +4,10 @@ on:
   workflow_call:
     inputs:
       naula_ref:
-        description: 'The naula commit the prepare job builds and runs'
+        description: 'The naula commit the prepare job builds and runs; empty builds the commit setup-naula pins'
         required: false
         type: string
-        default: '5e50ac5cb3fd95998477fb834c1d24325aa369a1'
+        default: ''
       toolchains:
         description: 'Space separated toolchain list that replaces detection entirely; the literal none means explicitly nothing'
         required: false

@@ -1,0 +1,48 @@
+name: Set up naula
+description: >-
+  Builds naula at a commit, puts it on the PATH and hands it the job token through git's credential
+  helper. Every workflow here builds the one commit this action pins unless its caller names another.
+
+inputs:
+  naula_ref:
+    description: The naula commit to build, a full SHA; empty builds the commit this action pins
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # By number, which a transfer keeps, so the action needs no edit when naula moves account.
+    - name: Fetch naula
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAULA_REF: ${{ inputs.naula_ref }}
+        PINNED: 5e50ac5cb3fd95998477fb834c1d24325aa369a1
+      run: |
+        set -euo pipefail
+        ref="${NAULA_REF:-$PINNED}"
+        url=$(gh api repositories/1472199689 --jq .clone_url)
+        git init -q "$RUNNER_TEMP/naula"
+        git -C "$RUNNER_TEMP/naula" fetch -q --depth 1 --end-of-options "$url" "$ref"
+        git -C "$RUNNER_TEMP/naula" checkout -q --detach FETCH_HEAD
+        [ "$(git -C "$RUNNER_TEMP/naula" rev-parse HEAD)" = "$ref" ] || { echo "::error::naula_ref must be a full commit SHA, got '$ref'"; exit 1; }
+
+    # NAULA_TESTS=OFF: naula's test tree needs its own siblings, which the program does not.
+    - name: Build naula
+      shell: bash
+      run: |
+        set -euo pipefail
+        cmake -S "$RUNNER_TEMP/naula" -B "$RUNNER_TEMP/naula-build" -DCMAKE_BUILD_TYPE=Release -DNAULA_TESTS=OFF
+        cmake --build "$RUNNER_TEMP/naula-build" --config Release -j "$(getconf _NPROCESSORS_ONLN)"
+        echo "$RUNNER_TEMP/naula-build/bin" >> "$GITHUB_PATH"
+
+    # Reading every repo of an account passes GitHub's 60 anonymous requests an hour; naula asks git's credential helper.
+    - name: Give naula the job token
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        git config --global credential.helper store
+        printf 'protocol=https\nhost=github.com\nusername=x-access-token\npassword=%s\n\n' "$TOKEN" | git credential approve
