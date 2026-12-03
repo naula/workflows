@@ -1,0 +1,260 @@
+name: Publish
+
+# No scope, unscoped_name or scoped_only: the name stamped from the repo's file is the package's one name.
+on:
+  workflow_call:
+    inputs:
+      naula_ref:
+        description: 'The naula commit the stamp job builds and runs; empty builds the commit setup-naula pins'
+        required: false
+        type: string
+        default: ''
+      targets:
+        description: 'Space separated publish-target list that replaces detection entirely; also the retry mechanism, since a half-failed run is re-run with targets narrowed to what did not publish; the literal none means explicitly nothing'
+        required: false
+        type: string
+        default: ''
+      toolchains:
+        description: 'Space separated toolchain list that replaces detection entirely; the literal none means explicitly nothing'
+        required: false
+        type: string
+        default: ''
+      tag:
+        description: 'Release tag the version is taken from; empty takes the ref the run was started from'
+        required: false
+        type: string
+        default: ''
+      patch_ceiling:
+        description: 'Patch number at or above which a release tag is refused; 0 disables the guard'
+        required: false
+        type: number
+        default: 0
+      require_clean_readme:
+        description: 'Fail when the committed README is not what the build regenerates'
+        required: false
+        type: boolean
+        default: false
+      readme_from_default_branch:
+        description: >-
+          Take README.md from the default branch before packing. A repo that generates its README
+          there publishes from a tag carrying no copy, and npm ships whatever is in the working tree,
+          so without this the published package would have no README at all.
+        required: false
+        type: boolean
+        default: false
+      submodules:
+        required: false
+        type: string
+        default: 'recursive'
+      timeout_minutes:
+        description: 'Job timeout; raise it for a genuinely slow build or publish'
+        required: false
+        type: number
+        default: 60
+      runner:
+        description: 'Runner label the publish job runs on'
+        required: false
+        type: string
+        default: 'ubuntu-latest'
+      node_version:
+        required: false
+        type: string
+        default: '24'
+      node_install:
+        description: 'Install command; empty runs npm ci where a package-lock.json is committed, else npm install'
+        required: false
+        type: string
+        default: ''
+      node_build:
+        required: false
+        type: string
+        default: 'npm run build'
+      java_version:
+        required: false
+        type: string
+        default: '17'
+      jdk_distribution:
+        description: 'none leaves the runner default JDK; liberica-full installs BellSoft Liberica Full'
+        required: false
+        type: string
+        default: 'temurin'
+      liberica_full_release:
+        required: false
+        type: string
+        default: '8u372+7'
+      validate_wrapper:
+        description: 'Check every committed gradle-wrapper.jar against Gradle published checksums before any gradle command runs; false skips it'
+        required: false
+        type: boolean
+        default: true
+      gradle_build:
+        required: false
+        type: string
+        default: 'build'
+      gradle_args:
+        required: false
+        type: string
+        default: ''
+      maven_build:
+        required: false
+        type: string
+        default: 'package'
+      cmake_configure:
+        required: false
+        type: string
+        default: '-B build'
+      cmake_build:
+        required: false
+        type: string
+        default: '--build build'
+      make_build:
+        description: 'Empty skips the make build; set it empty only for a project with no default target'
+        required: false
+        type: string
+        default: 'all'
+      post_build:
+        description: 'Command run after every build step and before any publish step; empty skips it'
+        required: false
+        type: string
+        default: ''
+      allow_untagged:
+        description: 'Publish a ref that is not a tag; only for a repository that versions by run number'
+        required: false
+        type: boolean
+        default: false
+      release_notes_from_commit:
+        description: 'Take the release body from the tagged commit message instead of generated notes'
+        required: false
+        type: boolean
+        default: false
+      publish_task:
+        description: 'Gradle task that builds and releases in one go; while set it replaces the gradle build and the jar publish'
+        required: false
+        type: string
+        default: ''
+      release_assets:
+        description: 'Glob of the files uploaded to the GitHub release; empty creates no release'
+        required: false
+        type: string
+        default: ''
+      generate_release_notes:
+        required: false
+        type: boolean
+        default: false
+      prerelease:
+        required: false
+        type: boolean
+        default: false
+      pin_file_deps:
+        description: 'Rewrite file: dependencies to the published version each one carries'
+        required: false
+        type: boolean
+        default: false
+      npm_pack:
+        description: 'Pack the npm tarball into release-asset/ so a release can carry it'
+        required: false
+        type: boolean
+        default: false
+      jar_module:
+        description: 'Whitespace separated gradle modules to jar-publish, without leading colons'
+        required: false
+        type: string
+        default: ''
+      jar_pretest_task:
+        description: 'Gradle task run before the jar publish'
+        required: false
+        type: string
+        default: ''
+      token_broker:
+        description: >-
+          URL of a service that exchanges this job's GitHub OIDC token for a build credential, for a
+          repository whose dependencies live somewhere the job token cannot reach. Empty disables it,
+          which is what every caller that does not need one leaves it as. The caller must grant
+          `permissions: id-token: write`, or the job has no OIDC token to exchange.
+        required: false
+        type: string
+        default: ''
+      token_broker_audience:
+        description: 'Audience the OIDC token is minted for; required when token_broker is set, since a broker that accepts any audience accepts a token minted for something else'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      envPAT:
+        required: false
+      envKEY:
+        description: 'Gradle plugin portal key'
+        required: false
+      envSECRET:
+        description: 'Gradle plugin portal secret'
+        required: false
+
+jobs:
+  stamp:
+    runs-on: ubuntu-latest
+    outputs:
+      npm_scope: ${{ steps.stamp.outputs.npm_scope }}
+      package_name: ${{ steps.stamp.outputs.package_name }}
+      repository_url: ${{ steps.stamp.outputs.repository_url }}
+      maven_group: ${{ steps.stamp.outputs.maven_group }}
+      artifact_id: ${{ steps.stamp.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag }}
+      - uses: naula/workflows/.github/actions/prepare@main
+        with:
+          naula_ref: ${{ inputs.naula_ref }}
+          previous: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - id: stamp
+        uses: naula/workflows/.github/actions/stamp@main
+
+  publish:
+    needs: stamp
+    uses: intisy/workflows/.github/workflows/publish.yml@main
+    with:
+      targets: ${{ inputs.targets }}
+      toolchains: ${{ inputs.toolchains }}
+      tag: ${{ inputs.tag }}
+      patch_ceiling: ${{ inputs.patch_ceiling }}
+      require_clean_readme: ${{ inputs.require_clean_readme }}
+      readme_from_default_branch: ${{ inputs.readme_from_default_branch }}
+      submodules: ${{ inputs.submodules }}
+      timeout_minutes: ${{ inputs.timeout_minutes }}
+      runner: ${{ inputs.runner }}
+      node_version: ${{ inputs.node_version }}
+      node_install: ${{ inputs.node_install }}
+      node_build: ${{ inputs.node_build }}
+      java_version: ${{ inputs.java_version }}
+      jdk_distribution: ${{ inputs.jdk_distribution }}
+      liberica_full_release: ${{ inputs.liberica_full_release }}
+      validate_wrapper: ${{ inputs.validate_wrapper }}
+      gradle_build: ${{ inputs.gradle_build }}
+      gradle_args: ${{ inputs.gradle_args }}
+      maven_build: ${{ inputs.maven_build }}
+      cmake_configure: ${{ inputs.cmake_configure }}
+      cmake_build: ${{ inputs.cmake_build }}
+      make_build: ${{ inputs.make_build }}
+      post_build: ${{ inputs.post_build }}
+      allow_untagged: ${{ inputs.allow_untagged }}
+      release_notes_from_commit: ${{ inputs.release_notes_from_commit }}
+      publish_task: ${{ inputs.publish_task }}
+      release_assets: ${{ inputs.release_assets }}
+      generate_release_notes: ${{ inputs.generate_release_notes }}
+      prerelease: ${{ inputs.prerelease }}
+      pin_file_deps: ${{ inputs.pin_file_deps }}
+      npm_pack: ${{ inputs.npm_pack }}
+      jar_module: ${{ inputs.jar_module }}
+      jar_pretest_task: ${{ inputs.jar_pretest_task }}
+      token_broker: ${{ inputs.token_broker }}
+      token_broker_audience: ${{ inputs.token_broker_audience }}
+      npm_scope: ${{ needs.stamp.outputs.npm_scope }}
+      package_name: ${{ needs.stamp.outputs.package_name }}
+      repository_url: ${{ needs.stamp.outputs.repository_url }}
+      maven_group: ${{ needs.stamp.outputs.maven_group }}
+      artifact_id: ${{ needs.stamp.outputs.artifact_id }}
+    secrets:
+      envPAT: ${{ secrets.envPAT }}
+      envKEY: ${{ secrets.envKEY }}
+      envSECRET: ${{ secrets.envSECRET }}

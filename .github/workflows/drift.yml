@@ -1,0 +1,85 @@
+name: Drift
+
+on:
+  workflow_call:
+    inputs:
+      naula_ref:
+        description: 'The naula commit the prepare job builds and runs; empty builds the commit setup-naula pins'
+        required: false
+        type: string
+        default: ''
+      kit_path:
+        description: 'The path the repo file gives the conformance kit it pins, such as siblings/conformance'
+        required: true
+        type: string
+      role:
+        description: 'What the repository under test is, as the purity check reads it: c, or a language the kit lists'
+        required: true
+        type: string
+      checks:
+        description: 'Space separated subset of: purity names parity layers'
+        required: true
+        type: string
+      language:
+        description: 'The language whose module layout and test root the parity and layers checks read; required for both'
+        required: false
+        type: string
+        default: ''
+      runners:
+        description: 'JSON array of the runner labels the job fans out over'
+        required: false
+        type: string
+        default: '["ubuntu-latest"]'
+      cmake_version:
+        description: 'CMake release the kit is built with'
+        required: false
+        type: string
+        default: '4.4.4'
+      timeout_minutes:
+        required: false
+        type: number
+        default: 30
+    secrets:
+      envPAT:
+        description: 'Token used for checkouts; falls back to the job token'
+        required: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a role that pins no kit
+        shell: bash
+        env:
+          ROLE: ${{ inputs.role }}
+        run: |
+          case "$ROLE" in
+            core|standard|kit)
+              echo "::error::role '$ROLE' pins no kit: the kit pins core and standard and is itself the kit. Fix: run intisy/workflows' drift.yml with kit_repository until naula places a kit such a repo does not pin."
+              exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: naula/workflows/.github/actions/prepare@main
+        with:
+          naula_ref: ${{ inputs.naula_ref }}
+          previous: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - uses: naula/workflows/.github/actions/kit@main
+        with:
+          kit_path: ${{ inputs.kit_path }}
+
+  drift:
+    needs: prepare
+    uses: intisy/workflows/.github/workflows/drift.yml@main
+    with:
+      kit_artifact: kit
+      siblings_artifact: siblings
+      role: ${{ inputs.role }}
+      checks: ${{ inputs.checks }}
+      language: ${{ inputs.language }}
+      runners: ${{ inputs.runners }}
+      cmake_version: ${{ inputs.cmake_version }}
+      timeout_minutes: ${{ inputs.timeout_minutes }}
+    secrets:
+      envPAT: ${{ secrets.envPAT }}

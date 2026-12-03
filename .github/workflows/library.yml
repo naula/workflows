@@ -1,0 +1,58 @@
+name: Library
+
+on:
+  workflow_call:
+    inputs:
+      naula_ref:
+        description: 'The naula commit the prepare job builds and runs; empty builds the commit setup-naula pins'
+        required: false
+        type: string
+        default: ''
+      source_dir:
+        description: 'The CMake project, relative to the repository root; the dependencies naula places are unpacked beneath it'
+        required: false
+        type: string
+        default: '.'
+      declaration:
+        description: 'Path to the library.json that declares the library, relative to the repository root'
+        required: false
+        type: string
+        default: 'library.json'
+      release:
+        description: 'Create or upload to the release of the pushed tag, its declaration carrying the import name naula stamps; false builds every platform and publishes nothing'
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      envPAT:
+        description: 'Token used for creating the release; falls back to the job token'
+        required: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      package_name: ${{ steps.stamp.outputs.package_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: naula/workflows/.github/actions/prepare@main
+        with:
+          naula_ref: ${{ inputs.naula_ref }}
+          previous: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - id: stamp
+        if: ${{ inputs.release }}
+        uses: naula/workflows/.github/actions/stamp@main
+
+  library:
+    needs: prepare
+    uses: intisy/workflows/.github/workflows/library.yml@main
+    with:
+      source_dir: ${{ inputs.source_dir }}
+      declaration: ${{ inputs.declaration }}
+      release: ${{ inputs.release }}
+      siblings_artifact: siblings
+      package_name: ${{ needs.prepare.outputs.package_name }}
+    secrets:
+      envPAT: ${{ secrets.envPAT }}
