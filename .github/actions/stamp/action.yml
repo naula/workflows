@@ -1,10 +1,7 @@
 name: Stamp a repo's published coordinates
 description: >-
-  Gives the coordinates a release of the repo is published under, as naula reads them from the
-  repo's file and its org's registries, as outputs that intisy/workflows' publish inputs take: the
-  npm scope from registries.npm (the repo's, else its org's), the package name and Maven artifact
-  from the import name, the repository from naula resolve of the repo's own id, and the Maven group
-  from registries.maven. naula must be on the PATH.
+  Gives the coordinates naula stamp prints for a release of the repo as the outputs intisy/workflows'
+  publish inputs take. naula must be on the PATH.
 
 inputs:
   repo:
@@ -34,5 +31,5 @@ runs:
       env:
         REPO: ${{ inputs.repo }}
       run: |
-        echo "::error::naula prints no published coordinates for $REPO: no command reports a repo's import name, its own id or the registries its org chain gives it, so nothing can be stamped until naula has one."
-        exit 1
+        set -euo pipefail
+        naula stamp "$REPO" | tee -a "$GITHUB_OUTPUT"

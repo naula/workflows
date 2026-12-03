@@ -131,12 +131,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup-naula
-      - name: Stamp the fixture, publishing nothing
+      - name: Stamp this repo, publishing nothing
         id: stamp
         uses: ./.github/actions/stamp
-        with:
-          repo: .github/self-test/publish
       - name: Print the stamped coordinates
         shell: bash
         env:
@@ -149,7 +149,8 @@ jobs:
           set -euo pipefail
           printf 'npm_scope %s\npackage_name %s\nrepository_url %s\nmaven_group %s\nartifact_id %s\n' \
             "$NPM_SCOPE" "$PACKAGE_NAME" "$REPOSITORY_URL" "$MAVEN_GROUP" "$ARTIFACT_ID"
-          [ "$NPM_SCOPE" = naula-fixture ] || { echo "::error::expected the npm scope naula-fixture"; exit 1; }
-          [ "$PACKAGE_NAME" = publish ] || { echo "::error::expected the package name publish"; exit 1; }
-          [ "$MAVEN_GROUP" = org.naula.fixture ] || { echo "::error::expected the maven group org.naula.fixture"; exit 1; }
-          [ "$ARTIFACT_ID" = publish ] || { echo "::error::expected the artifact publish"; exit 1; }
+          [ -z "$NPM_SCOPE" ] || { echo "::error::the naula org states no npm registry, got '$NPM_SCOPE'"; exit 1; }
+          [ "$PACKAGE_NAME" = workflows ] || { echo "::error::expected the package name workflows"; exit 1; }
+          [ "$REPOSITORY_URL" = "https://github.com/$GITHUB_REPOSITORY.git" ] || { echo "::error::expected the repository https://github.com/$GITHUB_REPOSITORY.git"; exit 1; }
+          [ -z "$MAVEN_GROUP" ] || { echo "::error::the naula org states no maven registry, got '$MAVEN_GROUP'"; exit 1; }
+          [ "$ARTIFACT_ID" = workflows ] || { echo "::error::expected the artifact workflows"; exit 1; }
