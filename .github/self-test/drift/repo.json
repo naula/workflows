@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "name": "drift",
+  "dependencies": [
+    {
+      "id": "git:8f2dedf283e6b152c703cce2dff8e6bb30f589ba",
+      "at": [
+        "github:1426141679"
+      ],
+      "commit": "a460405cf9c29ece49b00578addbc7c5933fd4cc",
+      "path": "siblings/conformance"
+    }
+  ]
+}

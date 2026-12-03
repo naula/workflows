@@ -1,0 +1,8 @@
+{
+  "format": 2,
+  "name": "publish",
+  "registries": {
+    "npm": "naula-fixture",
+    "maven": "org.naula.fixture"
+  }
+}

@@ -1,0 +1,1 @@
+A repo with no repo.json, which naula places from its host alone.

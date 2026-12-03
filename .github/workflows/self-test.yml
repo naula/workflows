@@ -11,3 +11,145 @@ jobs:
     uses: ./.github/workflows/test.yml
     with:
       toolchains: none
+
+  unadopted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-naula
+      - name: Make the fixture a repo
+        shell: bash
+        env:
+          GIT_AUTHOR_NAME: self-test
+          GIT_AUTHOR_EMAIL: self-test@example.invalid
+          GIT_COMMITTER_NAME: self-test
+          GIT_COMMITTER_EMAIL: self-test@example.invalid
+        run: |
+          set -euo pipefail
+          cp -R .github/self-test/unadopted "$RUNNER_TEMP/fixture"
+          git -C "$RUNNER_TEMP/fixture" init -q
+          git -C "$RUNNER_TEMP/fixture" add -A
+          git -C "$RUNNER_TEMP/fixture" commit -q -m fixture
+      - name: Expect the check to pass with the note unadopted
+        shell: bash
+        run: |
+          set -euo pipefail
+          naula check --repo "$RUNNER_TEMP/fixture" --json | tee "$RUNNER_TEMP/check.json"
+          jq -e '.passed == true and any(.findings[]; .code == "unadopted" and .level == "note")' "$RUNNER_TEMP/check.json" > /dev/null \
+            || { echo "::error::expected a passing check with the note unadopted"; exit 1; }
+      - name: Expect siblings to place nothing
+        shell: bash
+        run: |
+          set -euo pipefail
+          naula siblings --repo "$RUNNER_TEMP/fixture" | tee "$RUNNER_TEMP/siblings.txt"
+          grep -qF "the repo has no repo.json" "$RUNNER_TEMP/siblings.txt" || { echo "::error::expected the note that the repo has no repo.json"; exit 1; }
+          [ ! -e "$RUNNER_TEMP/fixture/siblings" ] || { echo "::error::siblings/ was made for a repo with no repo.json"; exit 1; }
+
+  valid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-naula
+      - name: Make the fixture a repo
+        shell: bash
+        env:
+          GIT_AUTHOR_NAME: self-test
+          GIT_AUTHOR_EMAIL: self-test@example.invalid
+          GIT_COMMITTER_NAME: self-test
+          GIT_COMMITTER_EMAIL: self-test@example.invalid
+        run: |
+          set -euo pipefail
+          cp -R .github/self-test/valid "$RUNNER_TEMP/fixture"
+          git -C "$RUNNER_TEMP/fixture" init -q
+          git -C "$RUNNER_TEMP/fixture" add -A
+          git -C "$RUNNER_TEMP/fixture" commit -q -m fixture
+      - name: Expect the check to pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          naula check --repo "$RUNNER_TEMP/fixture" --json | tee "$RUNNER_TEMP/check.json"
+          jq -e '.passed == true' "$RUNNER_TEMP/check.json" > /dev/null || { echo "::error::expected the check to pass"; exit 1; }
+      - name: Expect the kit at its pinned commit, by its id
+        shell: bash
+        run: |
+          set -euo pipefail
+          naula siblings --repo "$RUNNER_TEMP/fixture"
+          placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
+          [ "$placed" = a460405cf9c29ece49b00578addbc7c5933fd4cc ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+
+  copy-dependency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-naula
+      - name: Place the fixture's dependency, a fork named by the original's id
+        id: siblings
+        continue-on-error: true
+        shell: bash
+        run: |
+          cp -R .github/self-test/copy-dependency "$RUNNER_TEMP/fixture"
+          naula siblings --repo "$RUNNER_TEMP/fixture" 2>&1 | tee "$RUNNER_TEMP/siblings.log"
+      - name: Expect the refusal copy-of and nothing placed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.siblings.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected the copy to be refused, it ended $OUTCOME"; exit 1; }
+          grep -qF "naula: copy-of:" "$RUNNER_TEMP/siblings.log" || { echo "::error::expected the refusal copy-of"; exit 1; }
+          [ ! -e "$RUNNER_TEMP/fixture/siblings" ] || { echo "::error::a refused copy left siblings/ behind"; exit 1; }
+
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-naula
+      - name: Expect the pinned kit placed by its git id
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R .github/self-test/drift "$RUNNER_TEMP/fixture"
+          naula siblings --repo "$RUNNER_TEMP/fixture"
+          placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
+          [ "$placed" = a460405cf9c29ece49b00578addbc7c5933fd4cc ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+      - name: Place the kit's own dependencies
+        id: kit
+        continue-on-error: true
+        uses: ./.github/actions/kit
+        with:
+          repo: ${{ runner.temp }}/fixture
+          kit_path: siblings/conformance
+      # The kit's file at the pinned commit is format 1, which naula refuses until weivel adopts.
+      - name: Expect the kit's format 1 file refused
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.kit.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected the kit's format 1 file to be refused, it ended $OUTCOME; if weivel adopted, pin the adopted kit and expect the kit artifact"; exit 1; }
+          [ ! -e "$RUNNER_TEMP/fixture/siblings/conformance/siblings" ] || { echo "::error::a refused kit left siblings/ behind"; exit 1; }
+
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-naula
+      - name: Stamp the fixture, publishing nothing
+        id: stamp
+        uses: ./.github/actions/stamp
+        with:
+          repo: .github/self-test/publish
+      - name: Print the stamped coordinates
+        shell: bash
+        env:
+          NPM_SCOPE: ${{ steps.stamp.outputs.npm_scope }}
+          PACKAGE_NAME: ${{ steps.stamp.outputs.package_name }}
+          REPOSITORY_URL: ${{ steps.stamp.outputs.repository_url }}
+          MAVEN_GROUP: ${{ steps.stamp.outputs.maven_group }}
+          ARTIFACT_ID: ${{ steps.stamp.outputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          printf 'npm_scope %s\npackage_name %s\nrepository_url %s\nmaven_group %s\nartifact_id %s\n' \
+            "$NPM_SCOPE" "$PACKAGE_NAME" "$REPOSITORY_URL" "$MAVEN_GROUP" "$ARTIFACT_ID"
+          [ "$NPM_SCOPE" = naula-fixture ] || { echo "::error::expected the npm scope naula-fixture"; exit 1; }
+          [ "$PACKAGE_NAME" = publish ] || { echo "::error::expected the package name publish"; exit 1; }
+          [ "$MAVEN_GROUP" = org.naula.fixture ] || { echo "::error::expected the maven group org.naula.fixture"; exit 1; }
+          [ "$ARTIFACT_ID" = publish ] || { echo "::error::expected the artifact publish"; exit 1; }

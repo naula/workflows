@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "name": "copy-dependency",
+  "dependencies": [
+    {
+      "id": "git:a30c19e3f13765a3b48829788bc1cb8b4e95cee4",
+      "at": [
+        "github:1428360"
+      ],
+      "commit": "7b08a45c5f64c7b0174e5c927b7476a349ffd118",
+      "path": "siblings/spoon-knife"
+    }
+  ]
+}
