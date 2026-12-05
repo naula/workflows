@@ -1,39 +1,95 @@
 name: Place a repo's conformance kit
 description: >-
-  Places the dependencies of the conformance kit the repo pins beneath the kit, with naula siblings,
-  and uploads the kit as the artifact `kit` for a drift job. The kit itself must already be placed,
-  as the prepare action's naula siblings places every dependency, and naula must be on the PATH.
+  Places the conformance kit a drift run checks the repo against, with its own dependencies under it by
+  naula siblings, puts the repo's code in place of whichever of those dependencies is the repo under test,
+  matched by id, and uploads the kit as the artifact `kit` for a drift job. A language's kit is the
+  dependency at kit_path, which the prepare action already placed; core and standard, which the kit pins,
+  name it by its dependency entry; the kit is the repo itself. naula must be on the PATH and the repo
+  checked out with fetch-depth 0.
 
 inputs:
-  kit_path:
-    description: The kit's path in the repo's file, such as siblings/conformance
+  role:
+    description: What the repo under test is, as drift.yml's role input names it
     required: true
+  kit_path:
+    description: For a language, the kit's path in the repo's file, such as siblings/conformance
+    required: false
+    default: ''
+  kit:
+    description: 'For core and standard, the kit as one dependency entry in JSON: { "id", "at", "commit" }'
+    required: false
+    default: ''
   repo:
-    description: The repo whose dependency the kit is
+    description: The repo under test
     required: false
     default: '.'
 
 runs:
   using: composite
   steps:
-    - name: Place the kit's dependencies
+    - name: Place the kit and its dependencies
+      id: place
       shell: bash
       env:
+        ROLE: ${{ inputs.role }}
         KIT_PATH: ${{ inputs.kit_path }}
+        KIT: ${{ inputs.kit }}
         REPO: ${{ inputs.repo }}
       run: |
         set -euo pipefail
-        case "/$KIT_PATH/" in
-          */../*|*/./*|//*) echo "::error::kit_path '$KIT_PATH' must be a dependency's path inside the repo"; exit 1 ;;
+        case "$ROLE" in
+          kit)
+            kit_dir="$REPO" ;;
+          core|standard)
+            host="$RUNNER_TEMP/naula-kit-host"
+            rm -rf "$host" && mkdir -p "$host" && git -C "$host" init -q
+            jq -e 'type == "object" and (.id | type) == "string" and (.at | type) == "array" and (.commit | type) == "string"' \
+              <<< "$KIT" > /dev/null || { echo "::error::kit must be one dependency entry, { \"id\", \"at\", \"commit\" }"; exit 1; }
+            jq --argjson entry "$KIT" -n '{format: 2, name: "kit-host", dependencies: [$entry + {path: "kit"}]}' > "$host/repo.json"
+            naula siblings --repo "$host"
+            kit_dir="$host/kit"
+            naula siblings --repo "$kit_dir" ;;
+          *)
+            case "/$KIT_PATH/" in
+              */../*|*/./*|//*) echo "::error::kit_path '$KIT_PATH' must be a dependency's path inside the repo"; exit 1 ;;
+            esac
+            if [ ! -f "$REPO/$KIT_PATH/repo.json" ]; then
+              echo "::error::no dependency with a repo.json is placed at $KIT_PATH. Fix: name the path the repo's file gives its kit."
+              exit 1
+            fi
+            kit_dir="$REPO/$KIT_PATH"
+            naula siblings --repo "$kit_dir" ;;
         esac
-        if [ ! -f "$REPO/$KIT_PATH/repo.json" ]; then
-          echo "::error::no dependency with a repo.json is placed at $KIT_PATH. Fix: name the path the repo's file gives its kit."
-          exit 1
-        fi
-        naula siblings --repo "$REPO/$KIT_PATH"
+        echo "kit_dir=$kit_dir" >> "$GITHUB_OUTPUT"
+
+    - name: Put the code under test in place of the kit's copy of it
+      if: ${{ inputs.role != 'kit' }}
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+        REPO: ${{ inputs.repo }}
+        KIT_DIR: ${{ steps.place.outputs.kit_dir }}
+      run: |
+        set -euo pipefail
+        own=$(git -C "$REPO" rev-list --first-parent --max-parents=0 HEAD | tail -n 1)
+        swapped=false
+        while IFS= read -r marker; do
+          dependency=$(dirname "$marker")
+          root=$(git -C "$dependency" rev-list --first-parent --max-parents=0 HEAD | tail -n 1)
+          [ "$root" = "$own" ] || continue
+          rm -rf "$dependency"
+          mkdir -p "$dependency"
+          cp -R "$REPO/." "$dependency"
+          echo "The repo under test replaces the kit's ${dependency#"$KIT_DIR"/}."
+          swapped=true
+        done < <(find "$KIT_DIR/siblings" -mindepth 2 -maxdepth 4 -name .git 2>/dev/null)
+        case "$ROLE" in
+          core|standard)
+            [ "$swapped" = true ] || { echo "::error::role '$ROLE' must be checked against the code under test, but the kit pins no repo of this id, so it would build against its own copy. Fix: name a kit commit that depends on this repo."; exit 1; } ;;
+        esac
 
     - uses: actions/upload-artifact@v4
       with:
         name: kit
-        path: ${{ inputs.repo }}/${{ inputs.kit_path }}/
+        path: ${{ steps.place.outputs.kit_dir }}/
         if-no-files-found: error

@@ -9,9 +9,15 @@ on:
         type: string
         default: ''
       kit_path:
-        description: 'The path the repo file gives the conformance kit it pins, such as siblings/conformance'
-        required: true
+        description: 'For a language: the path the repo file gives the conformance kit it pins, such as siblings/conformance'
+        required: false
         type: string
+        default: ''
+      kit:
+        description: 'For core and standard, which the kit pins and so cannot pin it: the kit as one dependency entry in JSON, { "id", "at", "commit" }'
+        required: false
+        type: string
+        default: ''
       role:
         description: 'What the repository under test is, as the purity check reads it: c, or a language the kit lists'
         required: true
@@ -48,15 +54,20 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
-      - name: Refuse a role that pins no kit
+      - name: Refuse a kit named the wrong way for the role
         shell: bash
         env:
           ROLE: ${{ inputs.role }}
+          KIT_PATH: ${{ inputs.kit_path }}
+          KIT: ${{ inputs.kit }}
         run: |
           case "$ROLE" in
-            core|standard|kit)
-              echo "::error::role '$ROLE' pins no kit: the kit pins core and standard and is itself the kit. Fix: run intisy/workflows' drift.yml with kit_repository until naula places a kit such a repo does not pin."
-              exit 1 ;;
+            kit)
+              [ -z "$KIT_PATH$KIT" ] || { echo "::error::role 'kit' is the kit itself. Fix: give neither kit_path nor kit."; exit 1; } ;;
+            core|standard)
+              [ -n "$KIT" ] && [ -z "$KIT_PATH" ] || { echo "::error::role '$ROLE' is pinned by the kit and pins none. Fix: give kit, the kit's dependency entry, and no kit_path."; exit 1; } ;;
+            *)
+              [ -n "$KIT_PATH" ] && [ -z "$KIT" ] || { echo "::error::role '$ROLE' pins the kit as a dependency. Fix: give kit_path, its path in the repo file, and no kit."; exit 1; } ;;
           esac
       - uses: actions/checkout@v4
         with:
@@ -67,7 +78,9 @@ jobs:
           previous: ${{ github.event.pull_request.base.sha || github.event.before }}
       - uses: naula/workflows/.github/actions/kit@main
         with:
+          role: ${{ inputs.role }}
           kit_path: ${{ inputs.kit_path }}
+          kit: ${{ inputs.kit }}
 
   drift:
     needs: prepare
