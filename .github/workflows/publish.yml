@@ -208,6 +208,8 @@ jobs:
           naula_ref: ${{ inputs.naula_ref }}
           previous: ${{ github.event.pull_request.base.sha || github.event.before }}
           token: ${{ secrets.envPAT || github.token }}
+          token_broker: ${{ inputs.token_broker }}
+          token_broker_audience: ${{ inputs.token_broker_audience }}
       - id: stamp
         uses: naula/workflows/.github/actions/stamp@main
 

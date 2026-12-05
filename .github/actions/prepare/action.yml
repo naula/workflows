@@ -14,9 +14,15 @@ inputs:
     required: false
     default: ''
   token:
-    description: >-
-      The credential naula reads GitHub with, so a private dependency in another repo can be placed; empty leaves naula
-      anonymous. Kept in a file the job's temporary folder holds, never in the environment of a later step.
+    description: The credential naula reads GitHub with when no broker is named; empty keeps the job token
+    required: false
+    default: ''
+  token_broker:
+    description: A token broker to exchange the job's OIDC token at for the credential naula reads GitHub with; needs `permissions id-token write`
+    required: false
+    default: ''
+  token_broker_audience:
+    description: The audience of that OIDC token, required with token_broker
     required: false
     default: ''
 
@@ -27,16 +33,22 @@ runs:
       with:
         naula_ref: ${{ inputs.naula_ref }}
 
+    - name: Exchange an OIDC token for the credential naula reads with
+      id: broker
+      if: ${{ inputs.token_broker != '' }}
+      uses: intisy/workflows/.github/actions/token-broker@main
+      with:
+        broker: ${{ inputs.token_broker }}
+        audience: ${{ inputs.token_broker_audience }}
+
     - name: Give naula the caller's credential for GitHub
-      if: ${{ inputs.token != '' }}
+      if: ${{ steps.broker.outputs.token != '' || inputs.token != '' }}
       shell: bash
       env:
-        TOKEN: ${{ inputs.token }}
+        TOKEN: ${{ steps.broker.outputs.token || inputs.token }}
       run: |
         set -euo pipefail
-        file="$RUNNER_TEMP/naula-github-credential"
-        ( umask 077 && printf '%s' "$TOKEN" > "$file" )
-        git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; printf 'password='; cat '$file'; echo; }; f"
+        printf 'protocol=https\nhost=github.com\nusername=x-access-token\npassword=%s\n\n' "$TOKEN" | git credential approve
 
     - name: Check the change
       shell: bash
