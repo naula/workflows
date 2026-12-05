@@ -13,6 +13,12 @@ inputs:
     description: The tip the place had before this push, or the base commit of a pull request; empty when there is none
     required: false
     default: ''
+  token:
+    description: >-
+      The credential naula reads GitHub with, so a private dependency in another repo can be placed; empty leaves naula
+      anonymous. Kept in a file the job's temporary folder holds, never in the environment of a later step.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -20,6 +26,17 @@ runs:
     - uses: naula/workflows/.github/actions/setup-naula@main
       with:
         naula_ref: ${{ inputs.naula_ref }}
+
+    - name: Give naula the caller's credential for GitHub
+      if: ${{ inputs.token != '' }}
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        file="$RUNNER_TEMP/naula-github-credential"
+        ( umask 077 && printf '%s' "$TOKEN" > "$file" )
+        git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; printf 'password='; cat '$file'; echo; }; f"
 
     - name: Check the change
       shell: bash

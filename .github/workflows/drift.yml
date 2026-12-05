@@ -76,6 +76,7 @@ jobs:
         with:
           naula_ref: ${{ inputs.naula_ref }}
           previous: ${{ github.event.pull_request.base.sha || github.event.before }}
+          token: ${{ secrets.envPAT || github.token }}
       - uses: naula/workflows/.github/actions/kit@main
         with:
           role: ${{ inputs.role }}
