@@ -18,7 +18,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         NAULA_REF: ${{ inputs.naula_ref }}
-        PINNED: 6562b5d98d758c185b6d52f3bc336cfb91fd8ddd
+        PINNED: 41c1b6654d0980ce1c45a4801b5f9446421a4f7c
       run: |
         set -euo pipefail
         ref="${NAULA_REF:-$PINNED}"
@@ -36,8 +36,11 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        pin=$(jq -c '[.dependencies[]? | select(.path == "siblings/download")] | first // empty' "$RUNNER_TEMP/naula/repo.json")
-        [ -n "$pin" ] || { echo "naula at this commit pins no download at siblings/download"; exit 0; }
+        pins=$(jq -c '[.dependencies[]? | select(.path == "siblings/download")]' "$RUNNER_TEMP/naula/repo.json")
+        count=$(jq length <<<"$pins")
+        [ "$count" -le 1 ] || { echo "::error::naula's repo.json names siblings/download $count times, so which download it builds on is not one answer"; exit 1; }
+        [ "$count" -eq 1 ] || { echo "naula at this commit pins no download at siblings/download"; exit 0; }
+        pin=$(jq -c 'first' <<<"$pins")
         commit=$(jq -r .commit <<<"$pin")
         number=$(jq -r '[.at[] | select(startswith("github:"))] | first // empty | ltrimstr("github:")' <<<"$pin")
         [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::naula's repo.json pins download at '$commit', not a full commit"; exit 1; }
