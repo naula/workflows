@@ -18,7 +18,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         NAULA_REF: ${{ inputs.naula_ref }}
-        PINNED: 4eca6c51926daeda7dd308e32cb6a766fc6d513e
+        PINNED: caf691a8ace83defe6c6b7509b31f471ef2f6969
       run: |
         set -euo pipefail
         ref="${NAULA_REF:-$PINNED}"
@@ -27,6 +27,27 @@ runs:
         git -C "$RUNNER_TEMP/naula" fetch -q --depth 1 --end-of-options "$url" "$ref"
         git -C "$RUNNER_TEMP/naula" checkout -q --detach FETCH_HEAD
         [ "$(git -C "$RUNNER_TEMP/naula" rev-parse HEAD)" = "$ref" ] || { echo "::error::naula_ref must be a full commit SHA, got '$ref'"; exit 1; }
+
+    # naula builds on download before `naula siblings` exists to place it, so this one pin is fetched here, by the
+    # number and commit naula's repo.json gives it, into the path that file names.
+    - name: Fetch download
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        pin=$(jq -c '[.dependencies[]? | select(.path == "siblings/download")] | first // empty' "$RUNNER_TEMP/naula/repo.json")
+        [ -n "$pin" ] || { echo "naula at this commit pins no download at siblings/download"; exit 0; }
+        commit=$(jq -r .commit <<<"$pin")
+        number=$(jq -r '[.at[] | select(startswith("github:"))] | first // empty | ltrimstr("github:")' <<<"$pin")
+        [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::naula's repo.json pins download at '$commit', not a full commit"; exit 1; }
+        [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::naula's repo.json names download at no GitHub number"; exit 1; }
+        url=$(gh api "repositories/$number" --jq .clone_url)
+        checkout="$RUNNER_TEMP/naula/siblings/download"
+        git init -q "$checkout"
+        git -C "$checkout" fetch -q --depth 1 --end-of-options "$url" "$commit"
+        git -C "$checkout" checkout -q --detach FETCH_HEAD
+        [ "$(git -C "$checkout" rev-parse HEAD)" = "$commit" ] || { echo "::error::download is not at $commit"; exit 1; }
 
     # NAULA_TESTS=OFF: naula's test tree needs its own siblings, which the program does not.
     - name: Build naula
