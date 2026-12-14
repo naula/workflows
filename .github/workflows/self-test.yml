@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           naula siblings --repo "$RUNNER_TEMP/fixture"
           placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
-          [ "$placed" = a460405cf9c29ece49b00578addbc7c5933fd4cc ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+          [ "$placed" = 47c519b0e1e843bb89cd551496f43dcbd8f46c4c ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
 
   copy-dependency:
     runs-on: ubuntu-latest
@@ -110,7 +110,7 @@ jobs:
           cp -R .github/self-test/drift "$RUNNER_TEMP/fixture"
           naula siblings --repo "$RUNNER_TEMP/fixture"
           placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
-          [ "$placed" = a460405cf9c29ece49b00578addbc7c5933fd4cc ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+          [ "$placed" = 47c519b0e1e843bb89cd551496f43dcbd8f46c4c ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
       - name: Place the kit's own dependencies
         id: kit
         continue-on-error: true
