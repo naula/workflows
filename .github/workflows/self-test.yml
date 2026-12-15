@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           naula siblings --repo "$RUNNER_TEMP/fixture"
           placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
-          [ "$placed" = 47c519b0e1e843bb89cd551496f43dcbd8f46c4c ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+          [ "$placed" = 709bb17946b52fd3d40fa75344ac2fcb6759a5e1 ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
 
   copy-dependency:
     runs-on: ubuntu-latest
@@ -105,27 +105,35 @@ jobs:
       - uses: ./.github/actions/setup-naula
       - name: Expect the pinned kit placed by its git id
         shell: bash
+        env:
+          GIT_AUTHOR_NAME: self-test
+          GIT_AUTHOR_EMAIL: self-test@example.invalid
+          GIT_COMMITTER_NAME: self-test
+          GIT_COMMITTER_EMAIL: self-test@example.invalid
         run: |
           set -euo pipefail
           cp -R .github/self-test/drift "$RUNNER_TEMP/fixture"
+          git -C "$RUNNER_TEMP/fixture" init -q
+          git -C "$RUNNER_TEMP/fixture" add -A
+          git -C "$RUNNER_TEMP/fixture" commit -q -m fixture
           naula siblings --repo "$RUNNER_TEMP/fixture"
           placed=$(git -C "$RUNNER_TEMP/fixture/siblings/conformance" rev-parse HEAD)
-          [ "$placed" = 47c519b0e1e843bb89cd551496f43dcbd8f46c4c ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
-      - name: Place the kit's own dependencies
-        id: kit
-        continue-on-error: true
+          [ "$placed" = 709bb17946b52fd3d40fa75344ac2fcb6759a5e1 ] || { echo "::error::siblings/conformance is at $placed"; exit 1; }
+      - name: Place the kit's own dependencies and upload the kit
         uses: ./.github/actions/kit
         with:
           repo: ${{ runner.temp }}/fixture
           kit_path: siblings/conformance
-      # The kit's file at the pinned commit is format 1, which naula refuses until weivel adopts.
-      - name: Expect the kit's format 1 file refused
+      - name: Expect each dependency of the kit at its pinned commit
         shell: bash
-        env:
-          OUTCOME: ${{ steps.kit.outcome }}
         run: |
-          [ "$OUTCOME" = failure ] || { echo "::error::expected the kit's format 1 file to be refused, it ended $OUTCOME; if weivel adopted, pin the adopted kit and expect the kit artifact"; exit 1; }
-          [ ! -e "$RUNNER_TEMP/fixture/siblings/conformance/siblings" ] || { echo "::error::a refused kit left siblings/ behind"; exit 1; }
+          set -euo pipefail
+          kit="$RUNNER_TEMP/fixture/siblings/conformance"
+          jq -er '.dependencies[] | "\(.path) \(.commit)"' "$kit/repo.json" > "$RUNNER_TEMP/kit-pins.txt"
+          while read -r path commit; do
+            placed=$(git -C "$kit/$path" rev-parse HEAD)
+            [ "$placed" = "$commit" ] || { echo "::error::the kit's $path is at $placed, not $commit"; exit 1; }
+          done < "$RUNNER_TEMP/kit-pins.txt"
 
   publish:
     runs-on: ubuntu-latest
