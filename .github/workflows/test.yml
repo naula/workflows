@@ -200,6 +200,11 @@ on:
         required: false
         type: string
         default: ''
+      standards-registry:
+        description: 'The repository is a standards registry: also check its definitions against its repo.json and index'
+        required: false
+        type: boolean
+        default: false
     secrets:
       envPAT:
         description: 'Passed to the test job; falls back to the job token there'
@@ -263,6 +268,7 @@ jobs:
       apt_packages: ${{ inputs.apt_packages }}
       token_broker: ${{ inputs.token_broker }}
       token_broker_audience: ${{ inputs.token_broker_audience }}
+      standards-registry: ${{ inputs.standards-registry }}
       siblings_artifact: siblings
     secrets:
       envPAT: ${{ secrets.envPAT }}
