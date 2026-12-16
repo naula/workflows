@@ -18,7 +18,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         NAULA_REF: ${{ inputs.naula_ref }}
-        PINNED: fb05e0220ffcf1f86c9af547e7928076795d958e
+        PINNED: 20c19af1687b7bef03f0515d9eb253ef26d89a49
       run: |
         set -euo pipefail
         ref="${NAULA_REF:-$PINNED}"
